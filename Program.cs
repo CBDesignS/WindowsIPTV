@@ -28,13 +28,16 @@ internal sealed class PlayerWindow : Form
     private readonly FlowLayoutPanel controls = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(6), WrapContents = false };
     private readonly Panel sidebar = new Panel { Dock = DockStyle.Left, Width = 275, Padding = new Padding(8) };
     private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
-    private readonly CheckBox darkMode = new CheckBox { Text = "Dark mode", Dock = DockStyle.Top, Height = 32 };
+    private readonly CheckBox darkMode = new CheckBox {
+        Text = "Dark mode", Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter,
+        Dock = DockStyle.Top, Height = 32
+    };
     private readonly Button toggleChannels = new Button { Text = "Hide channels", AutoSize = true };
     private readonly CheckBox favouritesOnly = new CheckBox {
         Text = "Favourites", Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter,
         Dock = DockStyle.Top, Height = 30
     };
-    private readonly Button toggleFavourite = new Button { Text = "Add to favourites", Dock = DockStyle.Bottom, Enabled = false };
+    private readonly Button toggleFavourite = new Button { Text = "Add to favourites", Dock = DockStyle.Bottom, Height = 32, Enabled = false };
     private static readonly string ThemeFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsIPTV", "theme.txt");
     private static readonly string LoginFile = Path.Combine(Path.GetDirectoryName(ThemeFile), "login.dat");
@@ -91,12 +94,10 @@ internal sealed class PlayerWindow : Form
         category.AccessibleName = "Category";
         format.AccessibleName = "Stream format";
         volume.AccessibleName = "Volume";
-        var play = ActionButton("Play", delegate { PlaySelected(); });
         var searchLabel = Caption("Search channels");
         searchLabel.Dock = DockStyle.Top;
         searchLabel.Padding = new Padding(0, 6, 0, 3);
-        sidebar.Controls.AddRange(new Control[] { channelList, toggleFavourite, play, search, searchLabel, category, favouritesOnly, darkMode });
-        play.Dock = DockStyle.Bottom;
+        sidebar.Controls.AddRange(new Control[] { channelList, toggleFavourite, search, searchLabel, category, favouritesOnly, darkMode });
         controls.Controls.AddRange(new Control[] {
             toggleChannels,
             ActionButton("Stop", delegate { Stop(); }),
@@ -119,7 +120,7 @@ internal sealed class PlayerWindow : Form
         category.SelectedIndexChanged += delegate { Filter(); };
         favouritesOnly.CheckedChanged += delegate {
             category.Enabled = !favouritesOnly.Checked;
-            UpdateFavouritesStyle();
+            UpdateToggleStyle(favouritesOnly);
             Filter();
         };
         channelList.SelectedIndexChanged += delegate { UpdateFavouriteButton(); };
@@ -169,8 +170,11 @@ internal sealed class PlayerWindow : Form
                 darkMode.Checked = true;
                 if (search.BackColor.GetBrightness() > 0.4f || category.DrawMode != DrawMode.OwnerDrawFixed)
                     throw new InvalidOperationException();
+                if (darkMode.ForeColor != SystemColors.HighlightText || channelList.Bottom > toggleFavourite.Top)
+                    throw new InvalidOperationException();
                 darkMode.Checked = false;
-                if (search.BackColor != SystemColors.Window || category.DrawMode != DrawMode.Normal)
+                if (search.BackColor != SystemColors.Window || category.DrawMode != DrawMode.Normal ||
+                    darkMode.FlatStyle != FlatStyle.Standard)
                     throw new InvalidOperationException();
                 int videoWidth = video.Width;
                 toggleChannels.PerformClick();
@@ -237,25 +241,26 @@ internal sealed class PlayerWindow : Form
     {
         var dark = darkMode.Checked;
         ApplyColors(this, dark);
-        UpdateFavouritesStyle();
+        UpdateToggleStyle(favouritesOnly);
+        UpdateToggleStyle(darkMode);
         category.DrawMode = format.DrawMode = service.DrawMode = dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
         ApplyTitleBar();
     }
 
-    private void UpdateFavouritesStyle()
+    private void UpdateToggleStyle(CheckBox toggle)
     {
         var dark = darkMode.Checked;
-        var selected = favouritesOnly.Checked;
-        favouritesOnly.FlatStyle = dark || selected ? FlatStyle.Flat : FlatStyle.Standard;
-        favouritesOnly.UseVisualStyleBackColor = !dark && !selected;
-        favouritesOnly.BackColor = dark ? Color.FromArgb(56, 61, 70) : SystemColors.Control;
-        favouritesOnly.ForeColor = selected ? SystemColors.HighlightText
+        var selected = toggle.Checked;
+        toggle.FlatStyle = dark || selected ? FlatStyle.Flat : FlatStyle.Standard;
+        toggle.UseVisualStyleBackColor = !dark && !selected;
+        toggle.BackColor = dark ? Color.FromArgb(56, 61, 70) : SystemColors.Control;
+        toggle.ForeColor = selected ? SystemColors.HighlightText
             : dark ? Color.FromArgb(235, 238, 244) : SystemColors.ControlText;
-        favouritesOnly.FlatAppearance.BorderColor = selected ? SystemColors.Highlight
+        toggle.FlatAppearance.BorderColor = selected ? SystemColors.Highlight
             : dark ? Color.FromArgb(119, 126, 139) : SystemColors.ControlDark;
-        favouritesOnly.FlatAppearance.CheckedBackColor = SystemColors.Highlight;
-        favouritesOnly.FlatAppearance.MouseOverBackColor = selected ? SystemColors.Highlight : Color.Empty;
-        favouritesOnly.FlatAppearance.MouseDownBackColor = selected ? SystemColors.Highlight : Color.Empty;
+        toggle.FlatAppearance.CheckedBackColor = SystemColors.Highlight;
+        toggle.FlatAppearance.MouseOverBackColor = selected ? SystemColors.Highlight : Color.Empty;
+        toggle.FlatAppearance.MouseDownBackColor = selected ? SystemColors.Highlight : Color.Empty;
     }
 
     private void ApplyColors(Control control, bool dark)
