@@ -30,7 +30,10 @@ internal sealed class PlayerWindow : Form
     private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
     private readonly CheckBox darkMode = new CheckBox { Text = "Dark mode", Dock = DockStyle.Top, Height = 32 };
     private readonly Button toggleChannels = new Button { Text = "Hide channels", AutoSize = true };
-    private readonly CheckBox favouritesOnly = new CheckBox { Text = "Favourites", Dock = DockStyle.Top, Height = 30 };
+    private readonly CheckBox favouritesOnly = new CheckBox {
+        Text = "Favourites", Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter,
+        Dock = DockStyle.Top, Height = 30
+    };
     private readonly Button toggleFavourite = new Button { Text = "Add to favourites", Dock = DockStyle.Bottom, Enabled = false };
     private static readonly string ThemeFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsIPTV", "theme.txt");
@@ -114,7 +117,11 @@ internal sealed class PlayerWindow : Form
         toggleChannels.Click += delegate { ToggleChannels(); };
         search.TextChanged += delegate { Filter(); };
         category.SelectedIndexChanged += delegate { Filter(); };
-        favouritesOnly.CheckedChanged += delegate { category.Enabled = !favouritesOnly.Checked; Filter(); };
+        favouritesOnly.CheckedChanged += delegate {
+            category.Enabled = !favouritesOnly.Checked;
+            UpdateFavouritesStyle();
+            Filter();
+        };
         channelList.SelectedIndexChanged += delegate { UpdateFavouriteButton(); };
         toggleFavourite.Click += delegate { ToggleFavourite(); };
         channelList.DoubleClick += delegate { PlaySelected(); };
@@ -150,11 +157,15 @@ internal sealed class PlayerWindow : Form
                 favouritesOnly.Checked = true;
                 if (channelList.Items.Count != 1 || ((Channel)channelList.Items[0]).stream_id != 2)
                     throw new InvalidOperationException();
+                if (favouritesOnly.FlatAppearance.CheckedBackColor != SystemColors.Highlight ||
+                    favouritesOnly.ForeColor != SystemColors.HighlightText)
+                    throw new InvalidOperationException();
                 activeProfile = profiles[0];
                 Filter();
                 if (channelList.Items.Count != 0) throw new InvalidOperationException();
                 favouritesOnly.Checked = false;
-                if (channelList.Items.Count != 2) throw new InvalidOperationException();
+                if (channelList.Items.Count != 2 || favouritesOnly.ForeColor == SystemColors.HighlightText)
+                    throw new InvalidOperationException();
                 darkMode.Checked = true;
                 if (search.BackColor.GetBrightness() > 0.4f || category.DrawMode != DrawMode.OwnerDrawFixed)
                     throw new InvalidOperationException();
@@ -226,8 +237,25 @@ internal sealed class PlayerWindow : Form
     {
         var dark = darkMode.Checked;
         ApplyColors(this, dark);
+        UpdateFavouritesStyle();
         category.DrawMode = format.DrawMode = service.DrawMode = dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
         ApplyTitleBar();
+    }
+
+    private void UpdateFavouritesStyle()
+    {
+        var dark = darkMode.Checked;
+        var selected = favouritesOnly.Checked;
+        favouritesOnly.FlatStyle = dark || selected ? FlatStyle.Flat : FlatStyle.Standard;
+        favouritesOnly.UseVisualStyleBackColor = !dark && !selected;
+        favouritesOnly.BackColor = dark ? Color.FromArgb(56, 61, 70) : SystemColors.Control;
+        favouritesOnly.ForeColor = selected ? SystemColors.HighlightText
+            : dark ? Color.FromArgb(235, 238, 244) : SystemColors.ControlText;
+        favouritesOnly.FlatAppearance.BorderColor = selected ? SystemColors.Highlight
+            : dark ? Color.FromArgb(119, 126, 139) : SystemColors.ControlDark;
+        favouritesOnly.FlatAppearance.CheckedBackColor = SystemColors.Highlight;
+        favouritesOnly.FlatAppearance.MouseOverBackColor = selected ? SystemColors.Highlight : Color.Empty;
+        favouritesOnly.FlatAppearance.MouseDownBackColor = selected ? SystemColors.Highlight : Color.Empty;
     }
 
     private void ApplyColors(Control control, bool dark)

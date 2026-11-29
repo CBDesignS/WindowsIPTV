@@ -16,7 +16,7 @@ Use the **Dark mode** switch above the channel categories to change the theme. T
 
 Use **Hide channels** in the playback controls to give the video more room. Click **Show channels** to bring the sidebar back.
 
-Select a channel and click **Add to favourites**. Tick **Favourites** to browse or search only the saved channels, and use **Remove from favourites** to take a channel off the list. Favourites are saved separately for each service.
+Select a channel and click **Add to favourites**. Click **Favourites** to browse or search only the saved channels. The button stays highlighted while the filter is active. Click it again to return to the regular list. Favourites are saved separately for each service.
 
 ## Credentials and network
 
