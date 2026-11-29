@@ -13,6 +13,7 @@ internal sealed class SavedLogin
     public string Server { get; set; }
     public string Username { get; set; }
     public string Password { get; set; }
+    public List<int> FavouriteChannelIds { get; set; }
 
     public override string ToString()
     {

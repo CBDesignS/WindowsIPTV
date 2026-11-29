@@ -16,6 +16,8 @@ Use the **Dark mode** switch above the channel categories to change the theme. T
 
 Use **Hide channels** in the playback controls to give the video more room. Click **Show channels** to bring the sidebar back.
 
+Select a channel and click **Add to favourites**. Tick **Favourites** to browse or search only the saved channels, and use **Remove from favourites** to take a channel off the list. Favourites are saved separately for each service.
+
 ## Credentials and network
 
 Choose **New service…** from the **Service** dropdown, give it a name, enter its server URL and login, then click **Connect**. The app saves it after a successful connection and hides the setup fields. Pick a saved service and click **Connect** to load its channels. Use **Edit service** to change its details, then click **Connect** to validate and save the changes. Existing unnamed services show their server and username until you name them.

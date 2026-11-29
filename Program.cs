@@ -30,6 +30,8 @@ internal sealed class PlayerWindow : Form
     private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
     private readonly CheckBox darkMode = new CheckBox { Text = "Dark mode", Dock = DockStyle.Top, Height = 32 };
     private readonly Button toggleChannels = new Button { Text = "Hide channels", AutoSize = true };
+    private readonly CheckBox favouritesOnly = new CheckBox { Text = "Favourites", Dock = DockStyle.Top, Height = 30 };
+    private readonly Button toggleFavourite = new Button { Text = "Add to favourites", Dock = DockStyle.Bottom, Enabled = false };
     private static readonly string ThemeFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsIPTV", "theme.txt");
     private static readonly string LoginFile = Path.Combine(Path.GetDirectoryName(ThemeFile), "login.dat");
@@ -38,6 +40,7 @@ internal sealed class PlayerWindow : Form
     private readonly List<SavedLogin> profiles;
     private List<Channel> channels = new List<Channel>();
     private Xtream account;
+    private SavedLogin activeProfile;
     private Vlc vlc;
     private Channel playing;
     private bool fullscreen;
@@ -89,7 +92,7 @@ internal sealed class PlayerWindow : Form
         var searchLabel = Caption("Search channels");
         searchLabel.Dock = DockStyle.Top;
         searchLabel.Padding = new Padding(0, 6, 0, 3);
-        sidebar.Controls.AddRange(new Control[] { channelList, play, search, searchLabel, category, darkMode });
+        sidebar.Controls.AddRange(new Control[] { channelList, toggleFavourite, play, search, searchLabel, category, favouritesOnly, darkMode });
         play.Dock = DockStyle.Bottom;
         controls.Controls.AddRange(new Control[] {
             toggleChannels,
@@ -111,6 +114,9 @@ internal sealed class PlayerWindow : Form
         toggleChannels.Click += delegate { ToggleChannels(); };
         search.TextChanged += delegate { Filter(); };
         category.SelectedIndexChanged += delegate { Filter(); };
+        favouritesOnly.CheckedChanged += delegate { category.Enabled = !favouritesOnly.Checked; Filter(); };
+        channelList.SelectedIndexChanged += delegate { UpdateFavouriteButton(); };
+        toggleFavourite.Click += delegate { ToggleFavourite(); };
         channelList.DoubleClick += delegate { PlaySelected(); };
         channelList.KeyDown += delegate(object sender, KeyEventArgs e) {
             if (e.KeyCode == Keys.Enter) { PlaySelected(); e.SuppressKeyPress = true; }
@@ -135,6 +141,20 @@ internal sealed class PlayerWindow : Form
                 SelectService();
                 if (!loginFields.Visible || server.Text.Length != 0 || password.Text.Length != 0)
                     throw new InvalidOperationException();
+                activeProfile = profiles[1];
+                activeProfile.FavouriteChannelIds = new List<int> { 2 };
+                channels = new List<Channel> {
+                    new Channel { stream_id = 1, name = "News" },
+                    new Channel { stream_id = 2, name = "Sport" }
+                };
+                favouritesOnly.Checked = true;
+                if (channelList.Items.Count != 1 || ((Channel)channelList.Items[0]).stream_id != 2)
+                    throw new InvalidOperationException();
+                activeProfile = profiles[0];
+                Filter();
+                if (channelList.Items.Count != 0) throw new InvalidOperationException();
+                favouritesOnly.Checked = false;
+                if (channelList.Items.Count != 2) throw new InvalidOperationException();
                 darkMode.Checked = true;
                 if (search.BackColor.GetBrightness() > 0.4f || category.DrawMode != DrawMode.OwnerDrawFixed)
                     throw new InvalidOperationException();
@@ -276,6 +296,7 @@ internal sealed class PlayerWindow : Form
         if (!connect.Enabled) return;
         connect.Enabled = false;
         service.Enabled = editService.Enabled = loginFields.Enabled = false;
+        UpdateFavouriteButton();
         status.Text = "Loading channels…";
         Xtream pending = null;
         try
@@ -295,9 +316,14 @@ internal sealed class PlayerWindow : Form
             Filter();
             var saved = new SavedLogin { Name = serviceName.Text.Trim(), Server = server.Text.Trim(), Username = username.Text, Password = password.Text };
             var selected = service.SelectedItem as SavedLogin;
+            var previous = profiles.FirstOrDefault(profile => profile.Matches(saved));
+            saved.FavouriteChannelIds = previous == null || previous.FavouriteChannelIds == null
+                ? new List<int>() : previous.FavouriteChannelIds;
+            activeProfile = saved;
             profiles.RemoveAll(profile => profile == selected || profile.Matches(saved));
             profiles.Insert(0, saved);
             RefreshProfiles(saved);
+            Filter();
             status.Text = channels.Count + (SavedLogin.TrySave(LoginFile, profiles) ? " live channels" : " live channels. Logins could not be saved.");
             AcceptButton = null;
         }
@@ -312,7 +338,11 @@ internal sealed class PlayerWindow : Form
         finally
         {
             if (pending != null) pending.Dispose();
-            if (!IsDisposed) service.Enabled = editService.Enabled = loginFields.Enabled = connect.Enabled = true;
+            if (!IsDisposed)
+            {
+                service.Enabled = editService.Enabled = loginFields.Enabled = connect.Enabled = true;
+                UpdateFavouriteButton();
+            }
         }
     }
 
@@ -320,9 +350,42 @@ internal sealed class PlayerWindow : Form
     {
         var group = category.SelectedItem as Category;
         var term = search.Text.Trim();
-        channelList.DataSource = channels.Where(x =>
-            (group == null || group.category_id == null || x.category_id == group.category_id) &&
+        var selected = channelList.SelectedItem as Channel;
+        channelList.DataSource = channels.Where(x => (favouritesOnly.Checked
+            ? IsFavourite(x)
+            : group == null || group.category_id == null || x.category_id == group.category_id) &&
             x.name.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
+        if (selected != null && channelList.Items.Contains(selected)) channelList.SelectedItem = selected;
+        UpdateFavouriteButton();
+    }
+
+    private bool IsFavourite(Channel channel)
+    {
+        return activeProfile != null && activeProfile.FavouriteChannelIds != null &&
+            activeProfile.FavouriteChannelIds.Contains(channel.stream_id);
+    }
+
+    private void UpdateFavouriteButton()
+    {
+        var channel = channelList.SelectedItem as Channel;
+        toggleFavourite.Enabled = connect.Enabled && activeProfile != null && channel != null;
+        toggleFavourite.Text = channel != null && IsFavourite(channel) ? "Remove from favourites" : "Add to favourites";
+    }
+
+    private void ToggleFavourite()
+    {
+        var channel = channelList.SelectedItem as Channel;
+        if (!toggleFavourite.Enabled || channel == null) return;
+        var before = activeProfile.FavouriteChannelIds;
+        var updated = new List<int>(before);
+        if (!updated.Remove(channel.stream_id)) updated.Add(channel.stream_id);
+        activeProfile.FavouriteChannelIds = updated;
+        if (!SavedLogin.TrySave(LoginFile, profiles))
+        {
+            activeProfile.FavouriteChannelIds = before;
+            MessageBox.Show(this, "Windows IPTV could not save the favourites list.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        Filter();
     }
 
     private void PlaySelected()
