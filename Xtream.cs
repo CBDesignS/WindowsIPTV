@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -48,13 +49,33 @@ internal sealed class Xtream : IDisposable
 
     public async Task<List<T>> Fetch<T>(string action, CancellationToken cancellation)
     {
+        return await FetchResult<List<T>>(action, cancellation) ?? new List<T>();
+    }
+
+    public Task<SeriesDetails> FetchEpisodes(int seriesId, CancellationToken cancellation)
+    {
+        return FetchResult<SeriesDetails>("get_series_info&series_id=" + seriesId.ToString(CultureInfo.InvariantCulture), cancellation);
+    }
+
+    public Uri EpisodeStream(Episode episode)
+    {
+        long id;
+        var extension = episode.container_extension ?? "";
+        if (!Int64.TryParse(episode.id, NumberStyles.None, CultureInfo.InvariantCulture, out id) || id <= 0 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(extension, @"\A[a-zA-Z0-9]{1,10}\z"))
+            throw new InvalidOperationException("This episode has an invalid stream ID or format.");
+        return new Uri(server, "series/" + user + "/" + password + "/" + id.ToString(CultureInfo.InvariantCulture) + "." + extension);
+    }
+
+    private async Task<T> FetchResult<T>(string action, CancellationToken cancellation)
+    {
         var endpoint = new Uri(server, "player_api.php?username=" + user + "&password=" + password + "&action=" + action);
         using (var result = await http.GetAsync(endpoint, cancellation))
         {
             if (!result.IsSuccessStatusCode)
                 throw new InvalidOperationException("Provider returned HTTP " + (int)result.StatusCode + ".");
             var json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
-            return json.Deserialize<List<T>>(await result.Content.ReadAsStringAsync()) ?? new List<T>();
+            return json.Deserialize<T>(await result.Content.ReadAsStringAsync());
         }
     }
 
