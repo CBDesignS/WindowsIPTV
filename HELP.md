@@ -12,7 +12,7 @@ Choose a category or type part of a channel name in **Search channels**. Double-
 
 To save a channel, select it and click **Add to favourites** below the list. Click **Favourites** to show only saved channels for the connected service. The button stays highlighted while the filter is active. Click it again to return to the regular list. Use **Remove from favourites** to take a selected channel off the list.
 
-Click **Dark mode** to change the theme. The app remembers your choice.
+Click **Dark mode** to change the theme. The app remembers your choice. **Buy me a coffee** opens the project’s PayPal support link in your default browser.
 
 ## Troubleshooting
 

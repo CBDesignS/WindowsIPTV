@@ -75,7 +75,10 @@ internal sealed class PlayerWindow : Form
         format.Items.AddRange(new object[] { "MPEG-TS", "HLS" });
         format.SelectedIndex = 0;
         var serviceBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6), WrapContents = false };
-        serviceBar.Controls.AddRange(new Control[] { Caption("Service"), service, connect, editService });
+        serviceBar.Controls.AddRange(new Control[] {
+            Caption("Service"), service, connect, editService,
+            ActionButton("Buy me a coffee", delegate { OpenSupportLink(); })
+        });
         loginFields.Controls.AddRange(new Control[] {
             Caption("Name"), serviceName, Caption("Server URL"), server, Caption("Username"), username, Caption("Password"), password
         });
@@ -316,6 +319,20 @@ internal sealed class PlayerWindow : Form
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     private static Label Caption(string text) { return new Label { Text = text, AutoSize = true, Padding = new Padding(0, 5, 0, 0) }; }
+
+    private void OpenSupportLink()
+    {
+        const string url = "https://paypal.me/CBdesignS70";
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, "Could not open your browser. You can visit " + url, Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
 
     private static Button ActionButton(string text, EventHandler handler)
     {

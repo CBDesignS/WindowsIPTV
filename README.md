@@ -2,7 +2,7 @@
 
 Windows IPTV is a lightweight Windows 10 and 11 x64 player for live TV from your own Xtream Codes service. It uses your installed copy of VLC 3 for playback. The app is MIT-licensed.
 
-**[Download Windows IPTV v0.1.3 for Windows x64](https://github.com/CBDesignS/WindowsIPTV/raw/main/downloads/WindowsIPTV-Setup-0.1.3.exe)**
+**[Download Windows IPTV v0.1.4 for Windows x64](https://github.com/CBDesignS/WindowsIPTV/raw/main/downloads/WindowsIPTV-Setup-0.1.4.exe)**
 
 - [Install, update or uninstall](INSTALL.md)
 - [Help and troubleshooting](HELP.md)
