@@ -9,7 +9,11 @@ using System.Windows.Forms;
 
 internal sealed class PlayerWindow : Form
 {
-    private readonly ComboBox server = new ComboBox { Width = 245, DropDownWidth = 410, DropDownStyle = ComboBoxStyle.DropDown, DrawMode = DrawMode.OwnerDrawFixed };
+    private const string NewService = "New service.";
+    private readonly ComboBox service = new ComboBox { Width = 245, DropDownWidth = 410, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Button editService = new Button { Text = "Edit service", AutoSize = true };
+    private readonly TextBox serviceName = new TextBox { Width = 150 };
+    private readonly TextBox server = new TextBox { Width = 230 };
     private readonly TextBox username = new TextBox { Width = 125 };
     private readonly TextBox password = new TextBox { Width = 125, UseSystemPasswordChar = true };
     private readonly Button connect = new Button { Text = "Connect", AutoSize = true };
@@ -19,7 +23,8 @@ internal sealed class PlayerWindow : Form
     private readonly ListBox channelList = new ListBox { Dock = DockStyle.Fill, DisplayMember = "name", IntegralHeight = false };
     private readonly Panel video = new Panel { BackColor = Color.Black, Dock = DockStyle.Fill };
     private readonly Label status = new Label { AutoSize = true, Padding = new Padding(0, 7, 0, 0) };
-    private readonly FlowLayoutPanel login = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6), WrapContents = false };
+    private readonly Panel login = new Panel { Dock = DockStyle.Top };
+    private readonly FlowLayoutPanel loginFields = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(6) };
     private readonly FlowLayoutPanel controls = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(6), WrapContents = false };
     private readonly Panel sidebar = new Panel { Dock = DockStyle.Left, Width = 275, Padding = new Padding(8) };
     private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
@@ -59,18 +64,22 @@ internal sealed class PlayerWindow : Form
         AcceptButton = connect;
         format.Items.AddRange(new object[] { "MPEG-TS", "HLS" });
         format.SelectedIndex = 0;
-        login.Controls.AddRange(new Control[] {
-            Caption("Server URL"), server, Caption("Username"), username, Caption("Password"), password, connect
+        var serviceBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6), WrapContents = false };
+        serviceBar.Controls.AddRange(new Control[] { Caption("Service"), service, connect, editService });
+        loginFields.Controls.AddRange(new Control[] {
+            Caption("Name"), serviceName, Caption("Server URL"), server, Caption("Username"), username, Caption("Password"), password
         });
+        login.Controls.AddRange(new Control[] { loginFields, serviceBar });
+        service.AccessibleName = "IPTV service";
+        serviceName.AccessibleName = "Service name";
         server.AccessibleName = "Server URL";
         username.AccessibleName = "Username";
         password.AccessibleName = "Password";
         profiles = smoke ? new List<SavedLogin>() : SavedLogin.Load(LoginFile);
-        server.DrawItem += DrawComboItem;
-        server.SelectionChangeCommitted += delegate { FillLogin(server.SelectedItem as SavedLogin); };
-        server.TextUpdate += delegate { username.Clear(); password.Clear(); };
-        RefreshProfiles();
-        if (profiles.Count > 0) FillLogin(profiles[0]);
+        service.DrawItem += DrawComboItem;
+        service.SelectionChangeCommitted += delegate { SelectService(); };
+        editService.Click += delegate { SetLoginFields(true); serviceName.Focus(); };
+        RefreshProfiles(profiles.FirstOrDefault());
         search.AccessibleName = "Search channels";
         category.AccessibleName = "Category";
         format.AccessibleName = "Stream format";
@@ -113,11 +122,17 @@ internal sealed class PlayerWindow : Form
             {
                 vlc = new Vlc(video.Handle);
                 profiles.Add(new SavedLogin { Server = "https://example.invalid", Username = "first", Password = "fixture1" });
-                profiles.Add(new SavedLogin { Server = "https://example.invalid", Username = "second", Password = "fixture2" });
-                RefreshProfiles();
-                FillLogin((SavedLogin)server.Items[1]);
-                if (server.Items.Count != 2 || server.Text != profiles[1].Server ||
-                    username.Text != "second" || password.Text != "fixture2")
+                profiles.Add(new SavedLogin { Name = "Second service", Server = "https://example.invalid", Username = "second", Password = "fixture2" });
+                RefreshProfiles(profiles[1]);
+                if (service.Items.Count != 3 || service.Text != "Second service" || loginFields.Visible ||
+                    server.Text != profiles[1].Server || username.Text != "second" || password.Text != "fixture2")
+                    throw new InvalidOperationException();
+                editService.PerformClick();
+                if (!loginFields.Visible || serviceName.Text != "Second service")
+                    throw new InvalidOperationException();
+                service.SelectedIndex = 0;
+                SelectService();
+                if (!loginFields.Visible || server.Text.Length != 0 || password.Text.Length != 0)
                     throw new InvalidOperationException();
                 darkMode.Checked = true;
                 if (search.BackColor.GetBrightness() > 0.4f || category.DrawMode != DrawMode.OwnerDrawFixed)
@@ -142,19 +157,30 @@ internal sealed class PlayerWindow : Form
         };
     }
 
-    private void RefreshProfiles()
+    private void RefreshProfiles(SavedLogin selected)
     {
-        server.Items.Clear();
-        server.Items.AddRange(profiles.ToArray());
+        service.Items.Clear();
+        service.Items.Add(NewService);
+        service.Items.AddRange(profiles.ToArray());
+        service.SelectedIndex = selected == null ? 0 : profiles.IndexOf(selected) + 1;
+        SelectService();
     }
 
-    private void FillLogin(SavedLogin profile)
+    private void SelectService()
     {
-        if (profile == null) return;
-        server.SelectedIndex = -1;
-        server.Text = profile.Server;
-        username.Text = profile.Username;
-        password.Text = profile.Password;
+        var profile = service.SelectedItem as SavedLogin;
+        serviceName.Text = profile == null ? "" : profile.Name;
+        server.Text = profile == null ? "" : profile.Server;
+        username.Text = profile == null ? "" : profile.Username;
+        password.Text = profile == null ? "" : profile.Password;
+        SetLoginFields(profile == null);
+    }
+
+    private void SetLoginFields(bool visible)
+    {
+        loginFields.Visible = visible;
+        editService.Visible = !visible;
+        login.Height = visible ? 120 : 44;
     }
 
     private static bool ReadDarkMode()
@@ -179,7 +205,7 @@ internal sealed class PlayerWindow : Form
     {
         var dark = darkMode.Checked;
         ApplyColors(this, dark);
-        category.DrawMode = format.DrawMode = dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
+        category.DrawMode = format.DrawMode = service.DrawMode = dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
         ApplyTitleBar();
     }
 
@@ -248,7 +274,7 @@ internal sealed class PlayerWindow : Form
     {
         if (!connect.Enabled) return;
         connect.Enabled = false;
-        server.Enabled = username.Enabled = password.Enabled = false;
+        service.Enabled = editService.Enabled = loginFields.Enabled = false;
         status.Text = "Loading channels.";
         Xtream pending = null;
         try
@@ -266,11 +292,11 @@ internal sealed class PlayerWindow : Form
             category.DisplayMember = "category_name";
             category.DataSource = groups.Where(x => x != null).ToList();
             Filter();
-            var saved = new SavedLogin { Server = server.Text.Trim(), Username = username.Text, Password = password.Text };
-            profiles.RemoveAll(profile => profile.Matches(saved));
+            var saved = new SavedLogin { Name = serviceName.Text.Trim(), Server = server.Text.Trim(), Username = username.Text, Password = password.Text };
+            var selected = service.SelectedItem as SavedLogin;
+            profiles.RemoveAll(profile => profile == selected || profile.Matches(saved));
             profiles.Insert(0, saved);
-            RefreshProfiles();
-            FillLogin(saved);
+            RefreshProfiles(saved);
             status.Text = channels.Count + (SavedLogin.TrySave(LoginFile, profiles) ? " live channels" : " live channels. Logins could not be saved.");
             AcceptButton = null;
         }
@@ -285,7 +311,7 @@ internal sealed class PlayerWindow : Form
         finally
         {
             if (pending != null) pending.Dispose();
-            if (!IsDisposed) server.Enabled = username.Enabled = password.Enabled = connect.Enabled = true;
+            if (!IsDisposed) service.Enabled = editService.Enabled = loginFields.Enabled = connect.Enabled = true;
         }
     }
 

@@ -9,11 +9,15 @@ internal sealed class SavedLogin
 {
     private static readonly byte[] Purpose = Encoding.UTF8.GetBytes("WindowsIPTV saved login v1");
 
+    public string Name { get; set; }
     public string Server { get; set; }
     public string Username { get; set; }
     public string Password { get; set; }
 
-    public override string ToString() { return Server + " (" + Username + ")"; }
+    public override string ToString()
+    {
+        return String.IsNullOrWhiteSpace(Name) ? new Uri(Server).Authority + " (" + Username + ")" : Name;
+    }
 
     public bool Matches(SavedLogin other)
     {

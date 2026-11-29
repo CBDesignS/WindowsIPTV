@@ -14,7 +14,7 @@ Use **Hide channels** in the playback controls to give the video more room. Clic
 
 ## Credentials and network
 
-Type a server URL into the dropdown, enter its login and click **Connect** to add a service. The dropdown lists saved services by server and username, so two accounts on the same server can be selected separately. Selecting a service fills in its login. Click **Connect** to switch channels to that service. The most recently connected service is filled in on launch.
+Choose **New service.** from the **Service** dropdown, give it a name, enter its server URL and login, then click **Connect**. The app saves it after a successful connection and hides the setup fields. Pick a saved service and click **Connect** to load its channels. Use **Edit service** to change its details, then click **Connect** to validate and save the changes. Existing unnamed services show their server and username until you name them.
 
 Windows encrypts saved logins for your Windows user account in `%LOCALAPPDATA%\WindowsIPTV\login.dat`. An existing single saved login is imported automatically. To remove all saved logins, close the player and delete `login.dat`.
 
