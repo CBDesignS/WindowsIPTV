@@ -9,7 +9,7 @@
 ## Install or update
 
 1. Close Windows IPTV if it is running.
-2. [Download WindowsIPTV-Setup-0.1.4.exe](https://github.com/CBDesignS/WindowsIPTV/raw/main/downloads/WindowsIPTV-Setup-0.1.4.exe) and run it. The installer is unsigned.
+2. [Download WindowsIPTV-Setup-0.1.4.exe](https://github.com/CBDesignS/WindowsIPTV/raw/main/downloads/WindowsIPTV-Setup-0.1.4.exe) from this repository. Verify the download below, then run the installer.
 3. Select **Create a desktop shortcut** if you want one, then click **Install**.
 4. Open **Windows IPTV** from the Start menu or the desktop shortcut.
 
@@ -24,6 +24,14 @@ Get-FileHash .\WindowsIPTV-Setup-0.1.4.exe -Algorithm SHA256
 ```
 
 The SHA-256 should be `802D80D7D1DF53832A2BDBDA5FE603A91A3B175912289105BEE760E718C5F136`.
+
+### Windows protected your PC
+
+The installer is unsigned, so Microsoft Defender SmartScreen can show **Windows protected your PC**, **unrecognised app**, or **Publisher: Unknown**. SmartScreen checks the reputation of downloaded files, and each new unsigned installer has its own file reputation.
+
+Compare the SHA-256 above before running the file. A matching hash confirms the file matches the published download. A code signature is a separate check of publisher identity. If the hash differs or Windows Security reports a named threat, stop and report the exact warning in [GitHub Issues](https://github.com/CBDesignS/WindowsIPTV/issues).
+
+[Microsoft’s guide to SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
 ## Uninstall
 
