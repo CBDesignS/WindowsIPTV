@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+
+internal sealed class PlayerWindow : Form
+{
+    private readonly TextBox server = new TextBox { Width = 245 };
+    private readonly TextBox username = new TextBox { Width = 125 };
+    private readonly TextBox password = new TextBox { Width = 125, UseSystemPasswordChar = true };
+    private readonly Button connect = new Button { Text = "Connect", AutoSize = true };
+    private readonly ComboBox format = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 105 };
+    private readonly ComboBox category = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private readonly TextBox search = new TextBox { Dock = DockStyle.Top };
+    private readonly ListBox channelList = new ListBox { Dock = DockStyle.Fill, DisplayMember = "name", IntegralHeight = false };
+    private readonly Panel video = new Panel { BackColor = Color.Black, Dock = DockStyle.Fill };
+    private readonly Label status = new Label { AutoSize = true, Padding = new Padding(0, 7, 0, 0) };
+    private readonly FlowLayoutPanel login = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6), WrapContents = false };
+    private readonly FlowLayoutPanel controls = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(6), WrapContents = false };
+    private readonly Panel sidebar = new Panel { Dock = DockStyle.Left, Width = 275, Padding = new Padding(8) };
+    private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
+    private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 350 };
+    private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
+    private List<Channel> channels = new List<Channel>();
+    private Xtream account;
+    private Vlc vlc;
+    private Channel playing;
+    private bool fullscreen;
+    private FormWindowState previousState;
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)0; // Use the Windows TLS defaults.
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new PlayerWindow(args.Length == 1 && args[0] == "--smoke"));
+    }
+
+    private PlayerWindow(bool smoke)
+    {
+        Text = "Windows IPTV";
+        ClientSize = new Size(1100, 655);
+        MinimumSize = new Size(865, 410);
+        Font = new Font("Segoe UI", 10);
+        StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+        AcceptButton = connect;
+        format.Items.AddRange(new object[] { "MPEG-TS", "HLS" });
+        format.SelectedIndex = 0;
+        login.Controls.AddRange(new Control[] {
+            Caption("Server URL"), server, Caption("Username"), username, Caption("Password"), password, connect
+        });
+        server.AccessibleName = "Server URL";
+        username.AccessibleName = "Username";
+        password.AccessibleName = "Password";
+        search.AccessibleName = "Search channels";
+        category.AccessibleName = "Category";
+        format.AccessibleName = "Stream format";
+        volume.AccessibleName = "Volume";
+        var play = ActionButton("Play", delegate { PlaySelected(); });
+        var searchLabel = Caption("Search channels");
+        searchLabel.Dock = DockStyle.Top;
+        searchLabel.Padding = new Padding(0, 6, 0, 3);
+        sidebar.Controls.AddRange(new Control[] { channelList, play, search, searchLabel, category });
+        play.Dock = DockStyle.Bottom;
+        controls.Controls.AddRange(new Control[] {
+            ActionButton("Stop", delegate { Stop(); }),
+            ActionButton("Fullscreen", delegate { ToggleFullscreen(); }),
+            format, Caption("Volume"), volume, status
+        });
+        Controls.AddRange(new Control[] { video, controls, sidebar, login });
+        status.Text = "Connect to load live channels";
+        connect.Click += Connect;
+        search.TextChanged += delegate { Filter(); };
+        category.SelectedIndexChanged += delegate { Filter(); };
+        channelList.DoubleClick += delegate { PlaySelected(); };
+        channelList.KeyDown += delegate(object sender, KeyEventArgs e) {
+            if (e.KeyCode == Keys.Enter) { PlaySelected(); e.SuppressKeyPress = true; }
+        };
+        volume.ValueChanged += delegate { if (vlc != null) vlc.Volume(volume.Value); };
+        timer.Tick += delegate { UpdatePlayback(); };
+        timer.Start();
+        if (smoke) Shown += delegate {
+            try { vlc = new Vlc(video.Handle); ToggleFullscreen(); ToggleFullscreen(); }
+            catch { Environment.ExitCode = 1; }
+            BeginInvoke(new Action(Close));
+        };
+    }
+
+    private static Label Caption(string text) { return new Label { Text = text, AutoSize = true, Padding = new Padding(0, 5, 0, 0) }; }
+
+    private static Button ActionButton(string text, EventHandler handler)
+    {
+        var button = new Button { Text = text, AutoSize = true };
+        button.Click += handler;
+        return button;
+    }
+
+    private async void Connect(object sender, EventArgs e)
+    {
+        if (!connect.Enabled) return;
+        connect.Enabled = false;
+        server.Enabled = username.Enabled = password.Enabled = false;
+        status.Text = "Loading channels.";
+        Xtream pending = null;
+        try
+        {
+            pending = new Xtream(server.Text, username.Text, password.Text);
+            var groups = await pending.Fetch<Category>("get_live_categories", shutdown.Token);
+            var loaded = await pending.Fetch<Channel>("get_live_streams", shutdown.Token);
+            if (IsDisposed || shutdown.IsCancellationRequested) return;
+            Stop();
+            if (account != null) account.Dispose();
+            account = pending;
+            pending = null;
+            password.Clear();
+            channels = loaded.Where(x => x != null && x.stream_id > 0 && !String.IsNullOrEmpty(x.name)).ToList();
+            groups.Insert(0, new Category { category_name = "All channels" });
+            category.DisplayMember = "category_name";
+            category.DataSource = groups.Where(x => x != null).ToList();
+            Filter();
+            status.Text = channels.Count + " live channels";
+            AcceptButton = null;
+        }
+        catch (ArgumentException) { if (!IsDisposed) status.Text = "Check the server URL and login fields."; }
+        catch (InvalidOperationException error)
+        {
+            if (!IsDisposed) status.Text = error.Message.StartsWith("Provider returned HTTP ", StringComparison.Ordinal)
+                ? error.Message : "The provider returned an unexpected response.";
+        }
+        catch (OperationCanceledException) { if (!IsDisposed) status.Text = "Connection timed out."; }
+        catch (System.Net.Http.HttpRequestException) { if (!IsDisposed) status.Text = "Could not reach the provider."; }
+        finally
+        {
+            if (pending != null) pending.Dispose();
+            if (!IsDisposed) server.Enabled = username.Enabled = password.Enabled = connect.Enabled = true;
+        }
+    }
+
+    private void Filter()
+    {
+        var group = category.SelectedItem as Category;
+        var term = search.Text.Trim();
+        channelList.DataSource = channels.Where(x =>
+            (group == null || group.category_id == null || x.category_id == group.category_id) &&
+            x.name.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
+    }
+
+    private void PlaySelected()
+    {
+        var channel = channelList.SelectedItem as Channel;
+        if (account == null || channel == null || !connect.Enabled) return;
+        try
+        {
+            if (vlc == null) vlc = new Vlc(video.Handle);
+            playing = channel;
+            vlc.Play(account.Stream(channel.stream_id, format.SelectedIndex == 1));
+            vlc.Volume(volume.Value);
+            status.Text = "Opening " + channel.name;
+        }
+        catch (InvalidOperationException error) { playing = null; status.Text = error.Message; }
+        catch (BadImageFormatException) { playing = null; status.Text = "VLC must be 64-bit."; }
+        catch (EntryPointNotFoundException) { playing = null; status.Text = "This build requires VLC 3."; }
+        catch (DllNotFoundException) { playing = null; status.Text = "VLC's playback library could not load."; }
+    }
+
+    private void UpdatePlayback()
+    {
+        if (playing == null) return;
+        switch (vlc.State)
+        {
+            case 3:
+                var resolution = vlc.Resolution;
+                status.Text = playing.name + (resolution.Length == 0 ? "" : "  �  " + resolution);
+                break;
+            case 6: status.Text = "Stream ended."; playing = null; break;
+            case 7: status.Text = "Playback failed. Try the other stream format."; playing = null; break;
+        }
+    }
+
+    private void Stop()
+    {
+        playing = null;
+        if (vlc != null) vlc.Stop();
+        status.Text = "Playback stopped";
+    }
+
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        if (key == Keys.F11 || (key == Keys.Escape && fullscreen))
+        {
+            ToggleFullscreen();
+            return true;
+        }
+        return base.ProcessCmdKey(ref message, key);
+    }
+
+    private void ToggleFullscreen()
+    {
+        SuspendLayout();
+        if (!fullscreen) previousState = WindowState;
+        WindowState = FormWindowState.Normal;
+        fullscreen = !fullscreen;
+        login.Visible = sidebar.Visible = controls.Visible = !fullscreen;
+        FormBorderStyle = fullscreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
+        WindowState = fullscreen ? FormWindowState.Maximized : previousState;
+        ResumeLayout(true);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        timer.Dispose();
+        shutdown.Cancel();
+        if (vlc != null) vlc.Dispose();
+        if (account != null) account.Dispose();
+        shutdown.Dispose();
+        base.OnFormClosed(e);
+    }
+}
+
