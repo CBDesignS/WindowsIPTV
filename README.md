@@ -8,6 +8,8 @@ Install 64-bit VLC 3 in its default location under Program Files. Extract the ap
 
 The playback label shows the decoded video resolution once VLC reports it. Hardware decoding is handled by VLC and depends on the stream and GPU.
 
+Use the **Dark mode** switch above the channel categories to change the theme. The app remembers this preference locally.
+
 ## Credentials and network
 
 Login details stay in memory until the application closes. There is no account service, telemetry, update checker, credential storage or app log. The application sends catalogue requests to your configured provider. VLC follows the media URLs and any redirects or segment links supplied by the provider. Use HTTPS if your provider offers it. HTTP sends credentials without transport encryption.

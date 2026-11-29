@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -21,6 +23,9 @@ internal sealed class PlayerWindow : Form
     private readonly FlowLayoutPanel controls = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(6), WrapContents = false };
     private readonly Panel sidebar = new Panel { Dock = DockStyle.Left, Width = 275, Padding = new Padding(8) };
     private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
+    private readonly CheckBox darkMode = new CheckBox { Text = "Dark mode", Dock = DockStyle.Top, Height = 32 };
+    private static readonly string ThemeFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsIPTV", "theme.txt");
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 350 };
     private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
     private List<Channel> channels = new List<Channel>();
@@ -64,7 +69,7 @@ internal sealed class PlayerWindow : Form
         var searchLabel = Caption("Search channels");
         searchLabel.Dock = DockStyle.Top;
         searchLabel.Padding = new Padding(0, 6, 0, 3);
-        sidebar.Controls.AddRange(new Control[] { channelList, play, search, searchLabel, category });
+        sidebar.Controls.AddRange(new Control[] { channelList, play, search, searchLabel, category, darkMode });
         play.Dock = DockStyle.Bottom;
         controls.Controls.AddRange(new Control[] {
             ActionButton("Stop", delegate { Stop(); }),
@@ -72,6 +77,14 @@ internal sealed class PlayerWindow : Form
             format, Caption("Volume"), volume, status
         });
         Controls.AddRange(new Control[] { video, controls, sidebar, login });
+        category.DrawItem += DrawComboItem;
+        format.DrawItem += DrawComboItem;
+        darkMode.Checked = ReadDarkMode();
+        ApplyTheme();
+        darkMode.CheckedChanged += delegate {
+            ApplyTheme();
+            if (!smoke) SaveTheme();
+        };
         status.Text = "Connect to load live channels";
         connect.Click += Connect;
         search.TextChanged += delegate { Filter(); };
@@ -84,11 +97,100 @@ internal sealed class PlayerWindow : Form
         timer.Tick += delegate { UpdatePlayback(); };
         timer.Start();
         if (smoke) Shown += delegate {
-            try { vlc = new Vlc(video.Handle); ToggleFullscreen(); ToggleFullscreen(); }
+            try
+            {
+                vlc = new Vlc(video.Handle);
+                darkMode.Checked = true;
+                if (search.BackColor.GetBrightness() > 0.4f || category.DrawMode != DrawMode.OwnerDrawFixed)
+                    throw new InvalidOperationException();
+                darkMode.Checked = false;
+                if (search.BackColor != SystemColors.Window || category.DrawMode != DrawMode.Normal)
+                    throw new InvalidOperationException();
+                ToggleFullscreen();
+                ToggleFullscreen();
+            }
             catch { Environment.ExitCode = 1; }
             BeginInvoke(new Action(Close));
         };
     }
+
+    private static bool ReadDarkMode()
+    {
+        try { return File.ReadAllText(ThemeFile) == "dark"; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private void SaveTheme()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ThemeFile));
+            File.WriteAllText(ThemeFile, darkMode.Checked ? "dark" : "light");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private void ApplyTheme()
+    {
+        var dark = darkMode.Checked;
+        ApplyColors(this, dark);
+        category.DrawMode = format.DrawMode = dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
+        ApplyTitleBar();
+    }
+
+    private void ApplyColors(Control control, bool dark)
+    {
+        if (control == video) return;
+        var field = control is TextBox || control is ComboBox || control is ListBox;
+        control.BackColor = dark
+            ? (field ? Color.FromArgb(48, 52, 60) : Color.FromArgb(32, 35, 41))
+            : (field ? SystemColors.Window : SystemColors.Control);
+        control.ForeColor = dark ? Color.FromArgb(235, 238, 244) : SystemColors.ControlText;
+        var button = control as Button;
+        if (button != null)
+        {
+            button.FlatStyle = dark ? FlatStyle.Flat : FlatStyle.Standard;
+            button.UseVisualStyleBackColor = !dark;
+            if (dark)
+            {
+                button.BackColor = Color.FromArgb(56, 61, 70);
+                button.FlatAppearance.BorderColor = Color.FromArgb(119, 126, 139);
+            }
+        }
+        foreach (Control child in control.Controls) ApplyColors(child, dark);
+    }
+
+    private static void DrawComboItem(object sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0) return;
+        var combo = (ComboBox)sender;
+        var selected = (e.State & DrawItemState.Selected) != 0;
+        using (var background = new SolidBrush(selected ? SystemColors.Highlight : combo.BackColor))
+            e.Graphics.FillRectangle(background, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), combo.Font, e.Bounds,
+            selected ? SystemColors.HighlightText : combo.ForeColor,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        e.DrawFocusRectangle();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyTitleBar();
+    }
+
+    private void ApplyTitleBar()
+    {
+        if (!IsHandleCreated) return;
+        int value = darkMode.Checked ? 1 : 0;
+        if (DwmSetWindowAttribute(Handle, 20, ref value, sizeof(int)) != 0)
+            DwmSetWindowAttribute(Handle, 19, ref value, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     private static Label Caption(string text) { return new Label { Text = text, AutoSize = true, Padding = new Padding(0, 5, 0, 0) }; }
 
