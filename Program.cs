@@ -27,6 +27,7 @@ internal sealed class PlayerWindow : Form
     private readonly Button toggleChannels = new Button { Text = "Hide channels", AutoSize = true };
     private static readonly string ThemeFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsIPTV", "theme.txt");
+    private static readonly string LoginFile = Path.Combine(Path.GetDirectoryName(ThemeFile), "login.dat");
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 350 };
     private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
     private List<Channel> channels = new List<Channel>();
@@ -63,6 +64,13 @@ internal sealed class PlayerWindow : Form
         server.AccessibleName = "Server URL";
         username.AccessibleName = "Username";
         password.AccessibleName = "Password";
+        var savedLogin = smoke ? null : SavedLogin.Load(LoginFile);
+        if (savedLogin != null)
+        {
+            server.Text = savedLogin.Server;
+            username.Text = savedLogin.Username;
+            password.Text = savedLogin.Password;
+        }
         search.AccessibleName = "Search channels";
         category.AccessibleName = "Category";
         format.AccessibleName = "Stream format";
@@ -231,13 +239,13 @@ internal sealed class PlayerWindow : Form
             if (account != null) account.Dispose();
             account = pending;
             pending = null;
-            password.Clear();
             channels = loaded.Where(x => x != null && x.stream_id > 0 && !String.IsNullOrEmpty(x.name)).ToList();
             groups.Insert(0, new Category { category_name = "All channels" });
             category.DisplayMember = "category_name";
             category.DataSource = groups.Where(x => x != null).ToList();
             Filter();
-            status.Text = channels.Count + " live channels";
+            var saved = new SavedLogin { Server = server.Text.Trim(), Username = username.Text, Password = password.Text };
+            status.Text = channels.Count + (saved.TrySave(LoginFile) ? " live channels" : " live channels. Login could not be saved.");
             AcceptButton = null;
         }
         catch (ArgumentException) { if (!IsDisposed) status.Text = "Check the server URL and login fields."; }

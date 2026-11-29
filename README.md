@@ -14,7 +14,9 @@ Use **Hide channels** in the playback controls to give the video more room. Clic
 
 ## Credentials and network
 
-Login details stay in memory until the application closes. There is no account service, telemetry, update checker, credential storage or app log. The application sends catalogue requests to your configured provider. VLC follows the media URLs and any redirects or segment links supplied by the provider. Use HTTPS if your provider offers it. HTTP sends credentials without transport encryption.
+After a successful connection, Windows encrypts the server URL, username and password for your Windows user account. The player saves the encrypted login to `%LOCALAPPDATA%\WindowsIPTV\login.dat` and fills in the fields on the next launch. Click **Connect** when you are ready to load channels. To remove the saved login, close the player and delete `login.dat`.
+
+There is no account service, telemetry, update checker or app log. The application sends catalogue requests to your configured provider. VLC follows the media URLs and any redirects or segment links supplied by the provider. Use HTTPS if your provider offers it. HTTP sends credentials without transport encryption.
 
 ## Build
 
