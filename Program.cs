@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-internal sealed class PlayerWindow : Form
+internal sealed partial class PlayerWindow : Form
 {
     private const string NewService = "New service…";
     private readonly ComboBox service = new ComboBox { Width = 245, DropDownWidth = 410, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -100,12 +100,14 @@ internal sealed class PlayerWindow : Form
         var searchLabel = Caption("Search channels");
         searchLabel.Dock = DockStyle.Top;
         searchLabel.Padding = new Padding(0, 6, 0, 3);
-        sidebar.Controls.AddRange(new Control[] { channelList, toggleFavourite, search, searchLabel, category, favouritesOnly, darkMode });
+        liveBrowser.Controls.AddRange(new Control[] { channelList, toggleFavourite, search, searchLabel, category, favouritesOnly });
+        ConfigureSeriesBrowser();
+        sidebar.Controls.AddRange(new Control[] { liveBrowser, seriesBrowser, browseMode, darkMode });
         controls.Controls.AddRange(new Control[] {
             toggleChannels,
             ActionButton("Stop", delegate { Stop(); }),
             ActionButton("Fullscreen", delegate { ToggleFullscreen(); }),
-            format, Caption("Volume"), volume, status
+            backTen, forwardTen, format, Caption("Volume"), volume, status
         });
         Controls.AddRange(new Control[] { video, controls, sidebar, login });
         category.DrawItem += DrawComboItem;
@@ -139,6 +141,7 @@ internal sealed class PlayerWindow : Form
             try
             {
                 vlc = new Vlc(video.Handle);
+                TestSeriesBrowser();
                 profiles.Add(new SavedLogin { Server = "https://example.invalid", Username = "first", Password = "fixture1" });
                 profiles.Add(new SavedLogin { Name = "Second service", Server = "https://example.invalid", Username = "second", Password = "fixture2" });
                 RefreshProfiles(profiles[1]);
@@ -245,8 +248,10 @@ internal sealed class PlayerWindow : Form
         var dark = darkMode.Checked;
         ApplyColors(this, dark);
         UpdateToggleStyle(favouritesOnly);
+        UpdateToggleStyle(seriesFavouritesOnly);
         UpdateToggleStyle(darkMode);
-        category.DrawMode = format.DrawMode = service.DrawMode = dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
+        category.DrawMode = format.DrawMode = service.DrawMode = browseMode.DrawMode = seasonPicker.DrawMode =
+            dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
         ApplyTitleBar();
     }
 
@@ -359,6 +364,7 @@ internal sealed class PlayerWindow : Form
             if (account != null) account.Dispose();
             account = pending;
             pending = null;
+            ResetSeries();
             channels = loaded.Where(x => x != null && x.stream_id > 0 && !String.IsNullOrEmpty(x.name)).ToList();
             groups.Insert(0, new Category { category_name = "All channels" });
             category.DisplayMember = "category_name";
@@ -369,6 +375,7 @@ internal sealed class PlayerWindow : Form
             var previous = profiles.FirstOrDefault(profile => profile.Matches(saved));
             saved.FavouriteChannelIds = previous == null || previous.FavouriteChannelIds == null
                 ? new List<int>() : previous.FavouriteChannelIds;
+            saved.FavouriteSeriesIds = previous == null ? null : previous.FavouriteSeriesIds;
             activeProfile = saved;
             profiles.RemoveAll(profile => profile == selected || profile.Matches(saved));
             profiles.Insert(0, saved);
@@ -392,6 +399,7 @@ internal sealed class PlayerWindow : Form
             {
                 service.Enabled = editService.Enabled = loginFields.Enabled = connect.Enabled = true;
                 UpdateFavouriteButton();
+                if (browseMode.SelectedIndex == 1) LoadSeries();
             }
         }
     }
@@ -442,11 +450,19 @@ internal sealed class PlayerWindow : Form
     {
         var channel = channelList.SelectedItem as Channel;
         if (account == null || channel == null || !connect.Enabled) return;
+        PlayMedia(channel, delegate { return account.Stream(channel.stream_id, format.SelectedIndex == 1); }, false);
+    }
+
+    private void PlayMedia(Channel channel, Func<Uri> stream, bool episode)
+    {
         try
         {
+            var url = stream();
             if (vlc == null) vlc = new Vlc(video.Handle);
+            vlc.Play(url);
             playing = channel;
-            vlc.Play(account.Stream(channel.stream_id, format.SelectedIndex == 1));
+            playingEpisode = episode;
+            backTen.Visible = forwardTen.Visible = episode;
             vlc.Volume(volume.Value);
             status.Text = "Opening " + channel.name;
         }
@@ -458,7 +474,11 @@ internal sealed class PlayerWindow : Form
 
     private void UpdatePlayback()
     {
-        if (playing == null) return;
+        if (playing == null)
+        {
+            backTen.Visible = forwardTen.Visible = false;
+            return;
+        }
         switch (vlc.State)
         {
             case 3:
@@ -466,13 +486,15 @@ internal sealed class PlayerWindow : Form
                 status.Text = playing.name + (resolution.Length == 0 ? "" : "  ·  " + resolution);
                 break;
             case 6: status.Text = "Stream ended."; playing = null; break;
-            case 7: status.Text = "Playback failed. Try the other stream format."; playing = null; break;
+            case 7: status.Text = playingEpisode ? "Episode playback failed." : "Playback failed. Try the other stream format."; playing = null; break;
         }
+        if (playing == null) backTen.Visible = forwardTen.Visible = false;
     }
 
     private void Stop()
     {
         playing = null;
+        backTen.Visible = forwardTen.Visible = false;
         if (vlc != null) vlc.Stop();
         status.Text = "Playback stopped";
     }

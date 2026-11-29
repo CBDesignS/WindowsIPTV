@@ -14,6 +14,7 @@ internal sealed class SavedLogin
     public string Username { get; set; }
     public string Password { get; set; }
     public List<int> FavouriteChannelIds { get; set; }
+    public List<int> FavouriteSeriesIds { get; set; }
 
     public override string ToString()
     {

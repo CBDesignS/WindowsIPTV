@@ -40,6 +40,21 @@ internal sealed class Vlc : IDisposable
     }
 
     public void Stop() { libvlc_media_player_stop(player); }
+    public void SeekRelative(long milliseconds)
+    {
+        if (libvlc_media_player_is_seekable(player) == 0) return;
+        var time = libvlc_media_player_get_time(player);
+        var duration = libvlc_media_player_get_length(player);
+        if (time < 0) return;
+        var target = Math.Max(0, time + milliseconds);
+        if (duration > 0) target = Math.Min(target, duration - 1);
+        libvlc_media_player_set_time(player, target);
+    }
+
+    [DllImport("libvlc.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int libvlc_media_player_is_seekable(IntPtr player);
+    [DllImport("libvlc.dll", CallingConvention = CallingConvention.Cdecl)] private static extern long libvlc_media_player_get_time(IntPtr player);
+    [DllImport("libvlc.dll", CallingConvention = CallingConvention.Cdecl)] private static extern long libvlc_media_player_get_length(IntPtr player);
+    [DllImport("libvlc.dll", CallingConvention = CallingConvention.Cdecl)] private static extern void libvlc_media_player_set_time(IntPtr player, long time);
     public void Volume(int value) { libvlc_audio_set_volume(player, value); }
     public int State { get { return libvlc_media_player_get_state(player); } }
     public string Resolution
