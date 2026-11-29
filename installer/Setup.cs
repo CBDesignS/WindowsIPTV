@@ -76,7 +76,7 @@ internal static class Setup
             var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
             entry.SetValue("DisplayName", AppName);
             entry.SetValue("Publisher", "CBDesignS");
-            entry.SetValue("DisplayVersion", "0.1.5-series-preview.2");
+            entry.SetValue("DisplayVersion", "0.1.5");
             entry.SetValue("DisplayIcon", app + ",0");
             entry.SetValue("InstallLocation", directory);
             entry.SetValue("UninstallString", "\"" + powershell + "\" -NoProfile -ExecutionPolicy Bypass -File \"" + uninstaller + "\"");
