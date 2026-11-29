@@ -75,6 +75,10 @@ internal sealed partial class PlayerWindow
 {
     private readonly Panel guidePanel = new Panel { Dock = DockStyle.Fill, Visible = false };
     private readonly Label guideTitle = new Label { Dock = DockStyle.Top, Height = 44, Padding = new Padding(14, 12, 0, 0) };
+    private readonly TextBox episodeSynopsis = new TextBox {
+        Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+        AccessibleName = "Episode synopsis", Visible = false
+    };
     private readonly ListBox guideEntries = new ListBox {
         Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true, AccessibleName = "Programme listings"
     };
@@ -85,7 +89,7 @@ internal sealed partial class PlayerWindow
 
     private void ConfigureGuide()
     {
-        guidePanel.Controls.AddRange(new Control[] { guideEntries, guideTitle });
+        guidePanel.Controls.AddRange(new Control[] { guideEntries, episodeSynopsis, guideTitle });
         guideTimer.Tick += delegate { guideTimer.Stop(); LoadGuide(); };
     }
 
@@ -94,11 +98,22 @@ internal sealed partial class PlayerWindow
         guideTimer.Stop();
         if (guideRequest != null) guideRequest.Cancel();
         var channel = channelList.SelectedItem as Channel;
-        var visible = playing == null && !fullscreen && browseMode.SelectedIndex == 0 &&
+        var episode = browseMode.SelectedIndex == 1 ? seriesItems.SelectedItem as Episode : null;
+        var showSynopsis = playing == null && !fullscreen && episode != null;
+        var showListings = playing == null && !fullscreen && browseMode.SelectedIndex == 0 &&
             account != null && channel != null && connect.Enabled;
-        guidePanel.Visible = visible;
-        video.Visible = !visible;
-        if (!visible) return;
+        episodeSynopsis.Visible = showSynopsis;
+        guideEntries.Visible = showListings;
+        guidePanel.Visible = showSynopsis || showListings;
+        video.Visible = !showSynopsis && !showListings;
+        if (showSynopsis)
+        {
+            guideTitle.Text = episode.ToString();
+            var synopsis = episode.Synopsis();
+            episodeSynopsis.Text = String.IsNullOrWhiteSpace(synopsis) ? "No synopsis available." : synopsis.Trim();
+            return;
+        }
+        if (!showListings) return;
         guideTitle.Text = channel.name + "  |  Now & Next";
         guideEntries.Items.Clear();
         guideEntries.Items.Add("Loading programme listings...");
@@ -165,6 +180,11 @@ internal sealed partial class PlayerWindow
         var slots = response.Upcoming(now).ToList();
         if (slots.Count != 1 || slots[0].Title != "News" || !slots[0].Display(now).StartsWith("Now"))
             throw new InvalidOperationException("Guide fixture failed.");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var episode = serializer.Deserialize<Episode>(@"{""info"":{""plot"":""Sample synopsis""}}");
+        if (episode.Synopsis() != "Sample synopsis" ||
+            serializer.Deserialize<Episode>(@"{""info"":[]}").Synopsis() != null)
+            throw new InvalidOperationException("Synopsis fixture failed.");
     }
 }
 

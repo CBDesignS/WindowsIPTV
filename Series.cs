@@ -19,6 +19,16 @@ internal sealed class Episode
     public int episode_num { get; set; }
     public string title { get; set; }
     public string container_extension { get; set; }
+    public object info { get; set; }
+    public string plot { get; set; }
+
+    public string Synopsis()
+    {
+        var fields = info as IDictionary<string, object>;
+        object value;
+        var nestedPlot = fields != null && fields.TryGetValue("plot", out value) ? value as string : null;
+        return String.IsNullOrWhiteSpace(nestedPlot) ? plot : nestedPlot;
+    }
     public override string ToString()
     {
         return "E" + episode_num + (String.IsNullOrWhiteSpace(title) ? "" : "  " + title);
@@ -111,6 +121,7 @@ internal sealed partial class PlayerWindow
             ShowSeriesTitles();
         };
         seriesItems.SelectedIndexChanged += delegate { UpdateSeriesFavourite(); };
+        seriesItems.SelectedIndexChanged += delegate { ScheduleGuide(); };
         toggleSeriesFavourite.Click += delegate { ToggleSeriesFavourite(); };
         seriesSearch.TextChanged += delegate { ShowSeriesTitles(); };
         seasonPicker.SelectedIndexChanged += delegate { ShowEpisodes(); };
