@@ -24,6 +24,7 @@ internal sealed class PlayerWindow : Form
     private readonly Panel sidebar = new Panel { Dock = DockStyle.Left, Width = 275, Padding = new Padding(8) };
     private readonly TrackBar volume = new TrackBar { Minimum = 0, Maximum = 100, Value = 75, Width = 105, TickStyle = TickStyle.None };
     private readonly CheckBox darkMode = new CheckBox { Text = "Dark mode", Dock = DockStyle.Top, Height = 32 };
+    private readonly Button toggleChannels = new Button { Text = "Hide channels", AutoSize = true };
     private static readonly string ThemeFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsIPTV", "theme.txt");
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -33,6 +34,7 @@ internal sealed class PlayerWindow : Form
     private Vlc vlc;
     private Channel playing;
     private bool fullscreen;
+    private bool channelsHidden;
     private FormWindowState previousState;
 
     [STAThread]
@@ -72,6 +74,7 @@ internal sealed class PlayerWindow : Form
         sidebar.Controls.AddRange(new Control[] { channelList, play, search, searchLabel, category, darkMode });
         play.Dock = DockStyle.Bottom;
         controls.Controls.AddRange(new Control[] {
+            toggleChannels,
             ActionButton("Stop", delegate { Stop(); }),
             ActionButton("Fullscreen", delegate { ToggleFullscreen(); }),
             format, Caption("Volume"), volume, status
@@ -87,6 +90,7 @@ internal sealed class PlayerWindow : Form
         };
         status.Text = "Connect to load live channels";
         connect.Click += Connect;
+        toggleChannels.Click += delegate { ToggleChannels(); };
         search.TextChanged += delegate { Filter(); };
         category.SelectedIndexChanged += delegate { Filter(); };
         channelList.DoubleClick += delegate { PlaySelected(); };
@@ -106,8 +110,17 @@ internal sealed class PlayerWindow : Form
                 darkMode.Checked = false;
                 if (search.BackColor != SystemColors.Window || category.DrawMode != DrawMode.Normal)
                     throw new InvalidOperationException();
+                int videoWidth = video.Width;
+                toggleChannels.PerformClick();
+                if (sidebar.Visible || video.Width <= videoWidth || toggleChannels.Text != "Show channels")
+                    throw new InvalidOperationException();
                 ToggleFullscreen();
                 ToggleFullscreen();
+                if (sidebar.Visible || !toggleChannels.Visible)
+                    throw new InvalidOperationException();
+                toggleChannels.PerformClick();
+                if (!sidebar.Visible || video.Width != videoWidth || toggleChannels.Text != "Hide channels")
+                    throw new InvalidOperationException();
             }
             catch { Environment.ExitCode = 1; }
             BeginInvoke(new Action(Close));
@@ -300,13 +313,21 @@ internal sealed class PlayerWindow : Form
         return base.ProcessCmdKey(ref message, key);
     }
 
+    private void ToggleChannels()
+    {
+        channelsHidden = !channelsHidden;
+        sidebar.Visible = !channelsHidden;
+        toggleChannels.Text = channelsHidden ? "Show channels" : "Hide channels";
+    }
+
     private void ToggleFullscreen()
     {
         SuspendLayout();
         if (!fullscreen) previousState = WindowState;
         WindowState = FormWindowState.Normal;
         fullscreen = !fullscreen;
-        login.Visible = sidebar.Visible = controls.Visible = !fullscreen;
+        login.Visible = controls.Visible = !fullscreen;
+        sidebar.Visible = !fullscreen && !channelsHidden;
         FormBorderStyle = fullscreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
         WindowState = fullscreen ? FormWindowState.Maximized : previousState;
         ResumeLayout(true);
