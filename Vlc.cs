@@ -48,7 +48,7 @@ internal sealed class Vlc : IDisposable
         {
             uint width, height;
             return libvlc_video_get_size(player, 0, out width, out height) == 0 && width != 0
-                ? width + " � " + height : "";
+                ? width + " × " + height : "";
         }
     }
 

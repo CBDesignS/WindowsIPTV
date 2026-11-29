@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 internal sealed class PlayerWindow : Form
 {
-    private const string NewService = "New service.";
+    private const string NewService = "New service…";
     private readonly ComboBox service = new ComboBox { Width = 245, DropDownWidth = 410, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Button editService = new Button { Text = "Edit service", AutoSize = true };
     private readonly TextBox serviceName = new TextBox { Width = 150 };
@@ -56,6 +56,7 @@ internal sealed class PlayerWindow : Form
     private PlayerWindow(bool smoke)
     {
         Text = "Windows IPTV";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ClientSize = new Size(1100, 655);
         MinimumSize = new Size(865, 410);
         Font = new Font("Segoe UI", 10);
@@ -275,7 +276,7 @@ internal sealed class PlayerWindow : Form
         if (!connect.Enabled) return;
         connect.Enabled = false;
         service.Enabled = editService.Enabled = loginFields.Enabled = false;
-        status.Text = "Loading channels.";
+        status.Text = "Loading channels…";
         Xtream pending = null;
         try
         {
@@ -349,7 +350,7 @@ internal sealed class PlayerWindow : Form
         {
             case 3:
                 var resolution = vlc.Resolution;
-                status.Text = playing.name + (resolution.Length == 0 ? "" : "  �  " + resolution);
+                status.Text = playing.name + (resolution.Length == 0 ? "" : "  ·  " + resolution);
                 break;
             case 6: status.Text = "Stream ended."; playing = null; break;
             case 7: status.Text = "Playback failed. Try the other stream format."; playing = null; break;
