@@ -67,6 +67,13 @@ internal sealed partial class PlayerWindow
     private readonly Panel seriesBrowser = new Panel { Dock = DockStyle.Fill, Visible = false };
     private readonly ComboBox browseMode = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Browse Live TV or Series" };
     private readonly TextBox seriesSearch = new TextBox { Dock = DockStyle.Top, AccessibleName = "Search series" };
+    private readonly CheckBox seriesFavouritesOnly = new CheckBox {
+        Text = "Favourites", Appearance = Appearance.Button, TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
+        Dock = DockStyle.Top, Height = 30
+    };
+    private readonly Button toggleSeriesFavourite = new Button {
+        Text = "Add to favourites", Dock = DockStyle.Bottom, Height = 32, Enabled = false
+    };
     private readonly ListBox seriesItems = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, AccessibleName = "Series and episodes" };
     private readonly ComboBox seasonPicker = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Season", Visible = false };
     private readonly Button backToShows = new Button { Text = "Back to series", Dock = DockStyle.Top, Height = 30, Visible = false };
@@ -97,7 +104,13 @@ internal sealed partial class PlayerWindow
             seriesBrowser.Visible = series;
             if (series) LoadSeries();
         };
-        seriesBrowser.Controls.AddRange(new Control[] { seriesItems, seasonPicker, seriesStatus, seriesSearch, backToShows });
+        seriesBrowser.Controls.AddRange(new Control[] { seriesItems, toggleSeriesFavourite, seasonPicker, seriesStatus, seriesSearch, seriesFavouritesOnly, backToShows });
+        seriesFavouritesOnly.CheckedChanged += delegate {
+            UpdateToggleStyle(seriesFavouritesOnly);
+            ShowSeriesTitles();
+        };
+        seriesItems.SelectedIndexChanged += delegate { UpdateSeriesFavourite(); };
+        toggleSeriesFavourite.Click += delegate { ToggleSeriesFavourite(); };
         seriesSearch.TextChanged += delegate { ShowSeriesTitles(); };
         seasonPicker.SelectedIndexChanged += delegate { ShowEpisodes(); };
         backToShows.Click += delegate { ShowSeriesTitles(); };
@@ -113,7 +126,7 @@ internal sealed partial class PlayerWindow
     {
         seriesTitles = null;
         seriesLoading = episodesLoading = false;
-        seriesSearch.Enabled = seriesItems.Enabled = true;
+        seriesSearch.Enabled = seriesItems.Enabled = seriesFavouritesOnly.Enabled = true;
         ShowSeriesTitles();
     }
 
@@ -152,17 +165,55 @@ internal sealed partial class PlayerWindow
     {
         seasons = null;
         seasonPicker.Visible = backToShows.Visible = false;
-        seriesSearch.Visible = true;
+        seriesSearch.Visible = seriesFavouritesOnly.Visible = toggleSeriesFavourite.Visible = true;
         if (seriesTitles == null)
         {
             seriesItems.DataSource = null;
+            UpdateSeriesFavourite();
             if (!seriesLoading) seriesStatus.Text = account == null ? "Connect to browse series." : "Browse your service's series.";
             return;
         }
         var query = seriesSearch.Text.Trim();
-        var matches = seriesTitles.Where(show => show.name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
+        var selected = seriesItems.SelectedItem as SeriesTitle;
+        var matches = seriesTitles.Where(show => (!seriesFavouritesOnly.Checked || IsSeriesFavourite(show)) &&
+            show.name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
         seriesItems.DataSource = matches;
-        seriesStatus.Text = matches.Count == 0 ? "No series found." : matches.Count + " series. Open a show to view episodes.";
+        if (selected != null && matches.Contains(selected)) seriesItems.SelectedItem = selected;
+        UpdateSeriesFavourite();
+        seriesStatus.Text = matches.Count == 0
+            ? (seriesFavouritesOnly.Checked ? "No matching favourites." : "No series found.")
+            : matches.Count + " series. Open a show to view episodes.";
+    }
+
+    private bool IsSeriesFavourite(SeriesTitle show)
+    {
+        var ids = activeProfile == null ? null : activeProfile.FavouriteSeriesIds;
+        return ids != null && ids.Contains(show.series_id);
+    }
+
+    private void UpdateSeriesFavourite()
+    {
+        var show = seriesItems.SelectedItem as SeriesTitle;
+        toggleSeriesFavourite.Enabled = show != null && activeProfile != null && connect.Enabled && !episodesLoading;
+        toggleSeriesFavourite.Text = show != null && IsSeriesFavourite(show)
+            ? "Remove from favourites" : "Add to favourites";
+    }
+
+    private void ToggleSeriesFavourite()
+    {
+        var show = seriesItems.SelectedItem as SeriesTitle;
+        if (show == null || activeProfile == null || !connect.Enabled || episodesLoading) return;
+        var before = activeProfile.FavouriteSeriesIds;
+        var updated = before == null ? new List<int>() : new List<int>(before);
+        if (!updated.Remove(show.series_id)) updated.Add(show.series_id);
+        activeProfile.FavouriteSeriesIds = updated;
+        if (!SavedLogin.TrySave(LoginFile, profiles))
+        {
+            activeProfile.FavouriteSeriesIds = before;
+            MessageBox.Show(this, "Windows IPTV could not save the series favourites.", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        ShowSeriesTitles();
     }
 
     private async void OpenSeriesItem()
@@ -178,12 +229,16 @@ internal sealed partial class PlayerWindow
         if (show == null) return;
         var current = account;
         episodesLoading = true;
+        seriesFavouritesOnly.Enabled = false;
+        UpdateSeriesFavourite();
         seriesSearch.Enabled = seriesItems.Enabled = false;
         seriesStatus.Text = "Loading episodes...";
         var details = await ReadSeriesData(current.FetchEpisodes(show.series_id, shutdown.Token), current, "Could not load episodes. Open the show to retry.");
         if (IsDisposed || account != current) return;
         episodesLoading = false;
+        seriesFavouritesOnly.Enabled = true;
         seriesSearch.Enabled = seriesItems.Enabled = true;
+        UpdateSeriesFavourite();
         if (details == null) return;
         try
         {
@@ -197,7 +252,7 @@ internal sealed partial class PlayerWindow
 
     private void ShowSeasons(string title)
     {
-        seriesSearch.Visible = false;
+        seriesSearch.Visible = seriesFavouritesOnly.Visible = toggleSeriesFavourite.Visible = false;
         seasonPicker.Visible = backToShows.Visible = true;
         seasonPicker.DataSource = seasons.Keys.Select(number => new SeasonChoice { Number = number }).ToList();
         ShowEpisodes();
@@ -220,6 +275,21 @@ internal sealed partial class PlayerWindow
         using (var fixture = new Xtream("https://example.invalid/api", "sample", "sample"))
             if (fixture.EpisodeStream(episode).AbsolutePath != "/api/series/sample/sample/42.mkv")
                 throw new InvalidOperationException("Series fixture failed.");
+        seriesTitles = new List<SeriesTitle> {
+            new SeriesTitle { series_id = 2, name = "Saved show" },
+            new SeriesTitle { series_id = 3, name = "Another show" }
+        };
+        activeProfile = new SavedLogin { FavouriteSeriesIds = new List<int> { 2 } };
+        seriesFavouritesOnly.Checked = true;
+        if (seriesItems.Items.Count != 1 || ((SeriesTitle)seriesItems.Items[0]).series_id != 2 ||
+            toggleSeriesFavourite.Text != "Remove from favourites")
+            throw new InvalidOperationException("Series favourites fixture failed.");
+        activeProfile = new SavedLogin { FavouriteChannelIds = new List<int> { 2 } };
+        ShowSeriesTitles();
+        if (seriesItems.Items.Count != 0)
+            throw new InvalidOperationException("Series favourites should be separate from Live TV.");
+        activeProfile = null;
+        seriesFavouritesOnly.Checked = false;
         ResetSeries();
     }
 }

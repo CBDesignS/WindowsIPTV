@@ -248,6 +248,7 @@ internal sealed partial class PlayerWindow : Form
         var dark = darkMode.Checked;
         ApplyColors(this, dark);
         UpdateToggleStyle(favouritesOnly);
+        UpdateToggleStyle(seriesFavouritesOnly);
         UpdateToggleStyle(darkMode);
         category.DrawMode = format.DrawMode = service.DrawMode = browseMode.DrawMode = seasonPicker.DrawMode =
             dark ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
@@ -374,6 +375,7 @@ internal sealed partial class PlayerWindow : Form
             var previous = profiles.FirstOrDefault(profile => profile.Matches(saved));
             saved.FavouriteChannelIds = previous == null || previous.FavouriteChannelIds == null
                 ? new List<int>() : previous.FavouriteChannelIds;
+            saved.FavouriteSeriesIds = previous == null ? null : previous.FavouriteSeriesIds;
             activeProfile = saved;
             profiles.RemoveAll(profile => profile == selected || profile.Matches(saved));
             profiles.Insert(0, saved);
