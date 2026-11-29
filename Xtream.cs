@@ -57,6 +57,12 @@ internal sealed class Xtream : IDisposable
         return FetchResult<SeriesDetails>("get_series_info&series_id=" + seriesId.ToString(CultureInfo.InvariantCulture), cancellation);
     }
 
+    public Task<GuideResponse> FetchGuide(int streamId, CancellationToken cancellation)
+    {
+        return FetchResult<GuideResponse>("get_short_epg&limit=12&stream_id=" +
+            streamId.ToString(CultureInfo.InvariantCulture), cancellation);
+    }
+
     public Uri EpisodeStream(Episode episode)
     {
         long id;

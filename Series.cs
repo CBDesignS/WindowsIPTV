@@ -102,6 +102,7 @@ internal sealed partial class PlayerWindow
             var series = browseMode.SelectedIndex == 1;
             liveBrowser.Visible = !series;
             seriesBrowser.Visible = series;
+            ScheduleGuide();
             if (series) LoadSeries();
         };
         seriesBrowser.Controls.AddRange(new Control[] { seriesItems, toggleSeriesFavourite, seasonPicker, seriesStatus, seriesSearch, seriesFavouritesOnly, backToShows });

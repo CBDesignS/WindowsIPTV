@@ -109,7 +109,8 @@ internal sealed partial class PlayerWindow : Form
             ActionButton("Fullscreen", delegate { ToggleFullscreen(); }),
             backTen, forwardTen, format, Caption("Volume"), volume, status
         });
-        Controls.AddRange(new Control[] { video, controls, sidebar, login });
+        ConfigureGuide();
+        Controls.AddRange(new Control[] { video, guidePanel, controls, sidebar, login });
         category.DrawItem += DrawComboItem;
         format.DrawItem += DrawComboItem;
         darkMode.Checked = ReadDarkMode();
@@ -128,7 +129,7 @@ internal sealed partial class PlayerWindow : Form
             UpdateToggleStyle(favouritesOnly);
             Filter();
         };
-        channelList.SelectedIndexChanged += delegate { UpdateFavouriteButton(); };
+        channelList.SelectedIndexChanged += delegate { UpdateFavouriteButton(); ScheduleGuide(); };
         toggleFavourite.Click += delegate { ToggleFavourite(); };
         channelList.DoubleClick += delegate { PlaySelected(); };
         channelList.KeyDown += delegate(object sender, KeyEventArgs e) {
@@ -142,6 +143,7 @@ internal sealed partial class PlayerWindow : Form
             {
                 vlc = new Vlc(video.Handle);
                 TestSeriesBrowser();
+                TestGuide();
                 profiles.Add(new SavedLogin { Server = "https://example.invalid", Username = "first", Password = "fixture1" });
                 profiles.Add(new SavedLogin { Name = "Second service", Server = "https://example.invalid", Username = "second", Password = "fixture2" });
                 RefreshProfiles(profiles[1]);
@@ -364,6 +366,7 @@ internal sealed partial class PlayerWindow : Form
             if (account != null) account.Dispose();
             account = pending;
             pending = null;
+            guideCache.Clear();
             ResetSeries();
             channels = loaded.Where(x => x != null && x.stream_id > 0 && !String.IsNullOrEmpty(x.name)).ToList();
             groups.Insert(0, new Category { category_name = "All channels" });
@@ -399,6 +402,7 @@ internal sealed partial class PlayerWindow : Form
             {
                 service.Enabled = editService.Enabled = loginFields.Enabled = connect.Enabled = true;
                 UpdateFavouriteButton();
+                ScheduleGuide();
                 if (browseMode.SelectedIndex == 1) LoadSeries();
             }
         }
@@ -415,6 +419,7 @@ internal sealed partial class PlayerWindow : Form
             x.name.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
         if (selected != null && channelList.Items.Contains(selected)) channelList.SelectedItem = selected;
         UpdateFavouriteButton();
+        ScheduleGuide();
     }
 
     private bool IsFavourite(Channel channel)
@@ -458,11 +463,14 @@ internal sealed partial class PlayerWindow : Form
         try
         {
             var url = stream();
+            guidePanel.Visible = false;
+            video.Visible = true;
             if (vlc == null) vlc = new Vlc(video.Handle);
             vlc.Play(url);
             playing = channel;
             playingEpisode = episode;
             backTen.Visible = forwardTen.Visible = episode;
+            ScheduleGuide();
             vlc.Volume(volume.Value);
             status.Text = "Opening " + channel.name;
         }
@@ -470,6 +478,7 @@ internal sealed partial class PlayerWindow : Form
         catch (BadImageFormatException) { playing = null; status.Text = "VLC must be 64-bit."; }
         catch (EntryPointNotFoundException) { playing = null; status.Text = "This build requires VLC 3."; }
         catch (DllNotFoundException) { playing = null; status.Text = "VLC's playback library could not load."; }
+        finally { if (playing == null) ScheduleGuide(); }
     }
 
     private void UpdatePlayback()
@@ -488,7 +497,11 @@ internal sealed partial class PlayerWindow : Form
             case 6: status.Text = "Stream ended."; playing = null; break;
             case 7: status.Text = playingEpisode ? "Episode playback failed." : "Playback failed. Try the other stream format."; playing = null; break;
         }
-        if (playing == null) backTen.Visible = forwardTen.Visible = false;
+        if (playing == null)
+        {
+            backTen.Visible = forwardTen.Visible = false;
+            ScheduleGuide();
+        }
     }
 
     private void Stop()
@@ -497,6 +510,7 @@ internal sealed partial class PlayerWindow : Form
         backTen.Visible = forwardTen.Visible = false;
         if (vlc != null) vlc.Stop();
         status.Text = "Playback stopped";
+        ScheduleGuide();
     }
 
     protected override bool ProcessCmdKey(ref Message message, Keys key)
@@ -522,6 +536,7 @@ internal sealed partial class PlayerWindow : Form
         if (!fullscreen) previousState = WindowState;
         WindowState = FormWindowState.Normal;
         fullscreen = !fullscreen;
+        ScheduleGuide();
         login.Visible = controls.Visible = !fullscreen;
         sidebar.Visible = !fullscreen && !channelsHidden;
         FormBorderStyle = fullscreen ? FormBorderStyle.None : FormBorderStyle.Sizable;
@@ -532,6 +547,8 @@ internal sealed partial class PlayerWindow : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         timer.Dispose();
+        guideTimer.Dispose();
+        if (guideRequest != null) guideRequest.Cancel();
         shutdown.Cancel();
         if (vlc != null) vlc.Dispose();
         if (account != null) account.Dispose();
