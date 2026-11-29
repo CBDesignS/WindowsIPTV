@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,27 +13,43 @@ internal sealed class SavedLogin
     public string Username { get; set; }
     public string Password { get; set; }
 
-    public static SavedLogin Load(string path)
+    public override string ToString() { return Server + " (" + Username + ")"; }
+
+    public bool Matches(SavedLogin other)
+    {
+        return new Uri(Server.TrimEnd('/') + "/").Equals(new Uri(other.Server.TrimEnd('/') + "/")) &&
+            String.Equals(Username, other.Username, StringComparison.Ordinal);
+    }
+
+    public static List<SavedLogin> Load(string path)
     {
         try
         {
             var encrypted = File.ReadAllBytes(path);
             var bytes = ProtectedData.Unprotect(encrypted, Purpose, DataProtectionScope.CurrentUser);
-            return new JavaScriptSerializer().Deserialize<SavedLogin>(Encoding.UTF8.GetString(bytes));
+            var json = Encoding.UTF8.GetString(bytes);
+            var serializer = new JavaScriptSerializer();
+            var profiles = json.TrimStart().StartsWith("[", StringComparison.Ordinal)
+                ? serializer.Deserialize<List<SavedLogin>>(json)
+                : new List<SavedLogin> { serializer.Deserialize<SavedLogin>(json) };
+            profiles.RemoveAll(profile => profile == null || !Uri.IsWellFormedUriString(profile.Server, UriKind.Absolute)
+                || String.IsNullOrEmpty(profile.Username) || String.IsNullOrEmpty(profile.Password));
+            return profiles;
         }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-        catch (CryptographicException) { return null; }
-        catch (ArgumentException) { return null; }
-        catch (InvalidOperationException) { return null; }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (CryptographicException) { }
+        catch (ArgumentException) { }
+        catch (InvalidOperationException) { }
+        return new List<SavedLogin>();
     }
 
-    public bool TrySave(string path)
+    public static bool TrySave(string path, List<SavedLogin> profiles)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(this));
+            var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(profiles));
             var encrypted = ProtectedData.Protect(bytes, Purpose, DataProtectionScope.CurrentUser);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllBytes(temporary, encrypted);

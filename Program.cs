@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 internal sealed class PlayerWindow : Form
 {
-    private readonly TextBox server = new TextBox { Width = 245 };
+    private readonly ComboBox server = new ComboBox { Width = 245, DropDownWidth = 410, DropDownStyle = ComboBoxStyle.DropDown, DrawMode = DrawMode.OwnerDrawFixed };
     private readonly TextBox username = new TextBox { Width = 125 };
     private readonly TextBox password = new TextBox { Width = 125, UseSystemPasswordChar = true };
     private readonly Button connect = new Button { Text = "Connect", AutoSize = true };
@@ -30,6 +30,7 @@ internal sealed class PlayerWindow : Form
     private static readonly string LoginFile = Path.Combine(Path.GetDirectoryName(ThemeFile), "login.dat");
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 350 };
     private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
+    private readonly List<SavedLogin> profiles;
     private List<Channel> channels = new List<Channel>();
     private Xtream account;
     private Vlc vlc;
@@ -64,13 +65,12 @@ internal sealed class PlayerWindow : Form
         server.AccessibleName = "Server URL";
         username.AccessibleName = "Username";
         password.AccessibleName = "Password";
-        var savedLogin = smoke ? null : SavedLogin.Load(LoginFile);
-        if (savedLogin != null)
-        {
-            server.Text = savedLogin.Server;
-            username.Text = savedLogin.Username;
-            password.Text = savedLogin.Password;
-        }
+        profiles = smoke ? new List<SavedLogin>() : SavedLogin.Load(LoginFile);
+        server.DrawItem += DrawComboItem;
+        server.SelectionChangeCommitted += delegate { FillLogin(server.SelectedItem as SavedLogin); };
+        server.TextUpdate += delegate { username.Clear(); password.Clear(); };
+        RefreshProfiles();
+        if (profiles.Count > 0) FillLogin(profiles[0]);
         search.AccessibleName = "Search channels";
         category.AccessibleName = "Category";
         format.AccessibleName = "Stream format";
@@ -112,6 +112,13 @@ internal sealed class PlayerWindow : Form
             try
             {
                 vlc = new Vlc(video.Handle);
+                profiles.Add(new SavedLogin { Server = "https://example.invalid", Username = "first", Password = "fixture1" });
+                profiles.Add(new SavedLogin { Server = "https://example.invalid", Username = "second", Password = "fixture2" });
+                RefreshProfiles();
+                FillLogin((SavedLogin)server.Items[1]);
+                if (server.Items.Count != 2 || server.Text != profiles[1].Server ||
+                    username.Text != "second" || password.Text != "fixture2")
+                    throw new InvalidOperationException();
                 darkMode.Checked = true;
                 if (search.BackColor.GetBrightness() > 0.4f || category.DrawMode != DrawMode.OwnerDrawFixed)
                     throw new InvalidOperationException();
@@ -133,6 +140,21 @@ internal sealed class PlayerWindow : Form
             catch { Environment.ExitCode = 1; }
             BeginInvoke(new Action(Close));
         };
+    }
+
+    private void RefreshProfiles()
+    {
+        server.Items.Clear();
+        server.Items.AddRange(profiles.ToArray());
+    }
+
+    private void FillLogin(SavedLogin profile)
+    {
+        if (profile == null) return;
+        server.SelectedIndex = -1;
+        server.Text = profile.Server;
+        username.Text = profile.Username;
+        password.Text = profile.Password;
     }
 
     private static bool ReadDarkMode()
@@ -245,7 +267,11 @@ internal sealed class PlayerWindow : Form
             category.DataSource = groups.Where(x => x != null).ToList();
             Filter();
             var saved = new SavedLogin { Server = server.Text.Trim(), Username = username.Text, Password = password.Text };
-            status.Text = channels.Count + (saved.TrySave(LoginFile) ? " live channels" : " live channels. Login could not be saved.");
+            profiles.RemoveAll(profile => profile.Matches(saved));
+            profiles.Insert(0, saved);
+            RefreshProfiles();
+            FillLogin(saved);
+            status.Text = channels.Count + (SavedLogin.TrySave(LoginFile, profiles) ? " live channels" : " live channels. Logins could not be saved.");
             AcceptButton = null;
         }
         catch (ArgumentException) { if (!IsDisposed) status.Text = "Check the server URL and login fields."; }

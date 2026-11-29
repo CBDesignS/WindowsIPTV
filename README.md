@@ -14,7 +14,9 @@ Use **Hide channels** in the playback controls to give the video more room. Clic
 
 ## Credentials and network
 
-After a successful connection, Windows encrypts the server URL, username and password for your Windows user account. The player saves the encrypted login to `%LOCALAPPDATA%\WindowsIPTV\login.dat` and fills in the fields on the next launch. Click **Connect** when you are ready to load channels. To remove the saved login, close the player and delete `login.dat`.
+Type a server URL into the dropdown, enter its login and click **Connect** to add a service. The dropdown lists saved services by server and username, so two accounts on the same server can be selected separately. Selecting a service fills in its login. Click **Connect** to switch channels to that service. The most recently connected service is filled in on launch.
+
+Windows encrypts saved logins for your Windows user account in `%LOCALAPPDATA%\WindowsIPTV\login.dat`. An existing single saved login is imported automatically. To remove all saved logins, close the player and delete `login.dat`.
 
 There is no account service, telemetry, update checker or app log. The application sends catalogue requests to your configured provider. VLC follows the media URLs and any redirects or segment links supplied by the provider. Use HTTPS if your provider offers it. HTTP sends credentials without transport encryption.
 
